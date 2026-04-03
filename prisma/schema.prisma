@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  TRADESPERSON
+  ADMIN
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum JobStatus {
+  REQUESTED
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id                 String               @id @default(cuid())
+  fullName           String
+  phone              String               @unique
+  email              String?              @unique
+  passwordHash       String
+  role               UserRole
+  city               String
+  locale             String               @default("en")
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  customerProfile    CustomerProfile?
+  tradespersonProfile TradespersonProfile?
+  jobsAsCustomer     Job[]                @relation("JobCustomer")
+  jobsAsTradesperson Job[]                @relation("JobTradesperson")
+  reviewsWritten     Review[]             @relation("ReviewWriter")
+  reviewsReceived    Review[]             @relation("ReviewRecipient")
+  refreshSessions    RefreshSession[]
+  jobEvents          JobStatusEvent[]
+}
+
+model CustomerProfile {
+  userId    String @id
+  address   String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TradespersonProfile {
+  userId              String             @id
+  tradeId             String
+  bio                 String
+  yearsExperience     Int
+  hourlyRate          Int
+  isAvailable         Boolean            @default(false)
+  isVerified          Boolean            @default(false)
+  verificationStatus  VerificationStatus @default(PENDING)
+  serviceRadiusKm     Int                @default(15)
+  lat                 Decimal?           @db.Decimal(9, 6)
+  lng                 Decimal?           @db.Decimal(9, 6)
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trade               TradeCategory      @relation(fields: [tradeId], references: [id], onDelete: Restrict)
+  verificationDocuments VerificationDocument[]
+}
+
+model TradeCategory {
+  id                  String               @id
+  slug                String               @unique
+  nameEn              String
+  nameAr              String
+  description         String
+  color               String
+  tradespersonProfiles TradespersonProfile[]
+  jobs                Job[]
+}
+
+model Job {
+  id                     String           @id @default(cuid())
+  customerId             String
+  tradespersonId         String?
+  tradeId                String
+  description            String
+  address                String
+  status                 JobStatus        @default(REQUESTED)
+  estimatedArrivalMinutes Int?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+  customer               User             @relation("JobCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  tradesperson           User?            @relation("JobTradesperson", fields: [tradespersonId], references: [id], onDelete: SetNull)
+  trade                  TradeCategory    @relation(fields: [tradeId], references: [id], onDelete: Restrict)
+  events                 JobStatusEvent[]
+  review                 Review?
+}
+
+model JobStatusEvent {
+  id          String    @id @default(cuid())
+  jobId        String
+  createdById  String?
+  status       JobStatus
+  note         String?
+  createdAt    DateTime  @default(now())
+  job          Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdBy    User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+}
+
+model Review {
+  id           String   @id @default(cuid())
+  jobId         String   @unique
+  reviewerId    String
+  recipientId   String
+  rating        Int
+  comment       String?
+  createdAt     DateTime @default(now())
+  job           Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  reviewer      User     @relation("ReviewWriter", fields: [reviewerId], references: [id], onDelete: Cascade)
+  recipient     User     @relation("ReviewRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+}
+
+model RefreshSession {
+  id           String   @id @default(cuid())
+  userId       String
+  tokenId      String   @unique
+  userAgent    String?
+  ipAddress    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationDocument {
+  id               String             @id @default(cuid())
+  tradespersonId   String
+  type             String
+  filename         String
+  url              String
+  status           VerificationStatus @default(PENDING)
+  createdAt        DateTime           @default(now())
+  tradesperson     TradespersonProfile @relation(fields: [tradespersonId], references: [userId], onDelete: Cascade)
+}
